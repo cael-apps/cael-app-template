@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CaelTemplate
+GenericName=Desktop Utility
+Comment=Starter template repository for fast, offline-first CaelApps desktop applications built on cael-kit
+Exec=/usr/bin/caeltemplate %f
+Icon=caeltemplate
+Terminal=false
+Categories=Utility;
+StartupNotify=true

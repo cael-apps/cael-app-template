@@ -1,0 +1,70 @@
+[package]
+name = "caeltemplate"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/cael-apps/caeltemplate"
+description = "Starter template repository for fast, offline-first CaelApps desktop applications built on cael-kit"
+
+[dependencies]
+cael-core = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.10.0" }
+cael-shell = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.10.0" }
+cael-ui = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.10.0" }
+tao = "0.38"
+wry = "0.58"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.18"
+
+[build-dependencies]
+serde_json = "1"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package.metadata.deb]
+maintainer = "vrabant <3385399+vrabant@users.noreply.github.com>"
+copyright = "2026, CaelApps Contributors"
+license-file = ["LICENSE", "0"]
+extended-description = "Starter template repository for fast, offline-first CaelApps desktop applications built on cael-kit."
+depends = "$auto, fontconfig, xdg-utils"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/caeltemplate", "usr/bin/caeltemplate", "755"],
+    ["packaging/linux/caeltemplate.desktop", "usr/share/applications/caeltemplate.desktop", "644"],
+    ["assets/icon-512.png", "usr/share/icons/hicolor/512x512/apps/caeltemplate.png", "644"],
+    ["THIRD_PARTY_LICENSES.md", "usr/share/doc/caeltemplate/THIRD_PARTY_LICENSES.md", "644"],
+    ["README.md", "usr/share/doc/caeltemplate/README.md", "644"],
+]
+
+[package.metadata.generate-rpm]
+auto-req = "no"
+assets = [
+    { source = "target/release/caeltemplate", dest = "/usr/bin/caeltemplate", mode = "755" },
+    { source = "packaging/linux/caeltemplate.desktop", dest = "/usr/share/applications/caeltemplate.desktop", mode = "644" },
+    { source = "assets/icon-512.png", dest = "/usr/share/icons/hicolor/512x512/apps/caeltemplate.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/doc/caeltemplate/LICENSE", mode = "644", doc = true },
+    { source = "THIRD_PARTY_LICENSES.md", dest = "/usr/share/doc/caeltemplate/THIRD_PARTY_LICENSES.md", mode = "644", doc = true },
+    { source = "README.md", dest = "/usr/share/doc/caeltemplate/README.md", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+"libgtk-3.so.0()(64bit)" = "*"
+"libwebkit2gtk-4.1.so.0()(64bit)" = "*"
+"libsoup-3.0.so.0()(64bit)" = "*"
+fontconfig = "*"
+xdg-utils = "*"

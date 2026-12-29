@@ -1,0 +1,35 @@
+{
+  "_meta": {
+    "code": "en-US",
+    "name": "English (US)",
+    "nativeName": "English (US)",
+    "dir": "ltr",
+    "fallback": null
+  },
+  "strings": {
+    "caeltemplate.app.description": "Starter template repository for fast, offline-first CaelApps desktop applications built on cael-kit.",
+    "caeltemplate.a11y.skip_to_main": "Skip to main content",
+    "caeltemplate.a11y.toolbar": "Application toolbar",
+    "caeltemplate.a11y.find_bar": "Find bar",
+    "caeltemplate.menu.file": "File",
+    "caeltemplate.menu.file_aria": "File menu",
+    "caeltemplate.menu.edit": "Edit",
+    "caeltemplate.menu.edit_aria": "Edit menu",
+    "caeltemplate.menu.view": "View",
+    "caeltemplate.menu.view_aria": "View menu",
+    "caeltemplate.menu.find": "Find…",
+    "caeltemplate.menu.fullscreen": "Toggle Fullscreen",
+    "caeltemplate.menu.exit": "Exit",
+    "caeltemplate.toolbar.reload": "Reload",
+    "caeltemplate.toolbar.reload_title": "Reload (Ctrl+R)",
+    "caeltemplate.toolbar.sidebar": "Sidebar",
+    "caeltemplate.toolbar.sidebar_title": "Toggle Sidebar",
+    "caeltemplate.toolbar.find": "Find",
+    "caeltemplate.toolbar.find_title": "Find (Ctrl+F)",
+    "caeltemplate.find.placeholder": "Find…",
+    "caeltemplate.sidebar.title": "Sidebar",
+    "caeltemplate.sidebar.body": "Replace this panel with your app navigation or inspector.",
+    "caeltemplate.empty.subtitle": "Built on cael-kit with strict CSP, themes, Light & Dark accents, fonts, zoom, and localization ready out of the box.",
+    "caeltemplate.empty.hint": "Press Ctrl+K for Commands or Ctrl+, for Preferences."
+  }
+}
