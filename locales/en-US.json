@@ -30,6 +30,19 @@
     "caeltemplate.sidebar.title": "Sidebar",
     "caeltemplate.sidebar.body": "Replace this panel with your app navigation or inspector.",
     "caeltemplate.empty.subtitle": "Built on cael-kit with strict CSP, themes, Light & Dark accents, fonts, zoom, and localization ready out of the box.",
-    "caeltemplate.empty.hint": "Press Ctrl+K for Commands or Ctrl+, for Preferences."
+    "caeltemplate.empty.hint": "Press Ctrl+K for Commands or Ctrl+, for Preferences.",
+    "caeltemplate.prefs.appearance": "Appearance",
+    "caeltemplate.prefs.theme_contrast": "Theme & Contrast",
+    "caeltemplate.prefs.theme_mode": "Theme Mode",
+    "caeltemplate.prefs.theme_custom_suffix": "{name} (Custom)",
+    "caeltemplate.prefs.boost_contrast": "Boost UI Contrast",
+    "caeltemplate.prefs.boost_contrast_desc": "Stronger borders and WCAG 2.1 AA accent highlights.",
+    "caeltemplate.prefs.backdrop_blur": "Modal Backdrop Blur",
+    "caeltemplate.prefs.backdrop_blur_desc": "Blur background behind dialogs (uses extra GPU/CPU).",
+    "caeltemplate.prefs.match_titlebar": "Match Titlebar Color",
+    "caeltemplate.prefs.match_titlebar_desc": "Tint the Windows caption bar to match the active theme.",
+    "caeltemplate.prefs.mica_backdrop": "Mica Window Backdrop",
+    "caeltemplate.prefs.mica_backdrop_desc": "Enable Windows 11 translucent Mica backdrop.",
+    "caeltemplate.prefs.open_custom_css": "Open custom.css"
   }
 }

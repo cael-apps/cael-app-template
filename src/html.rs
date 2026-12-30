@@ -125,7 +125,7 @@ pub fn build_index_html(
 <body>
 {skip_link}
 {sr_announcer}
-<div id="app">
+<div id="app-root">
   <header id="toolbar" role="toolbar" aria-label="{toolbar_aria}" data-i18n-aria-label="caeltemplate.a11y.toolbar"></header>
 
   <div id="find-bar" class="find-bar hidden" role="search" aria-label="{find_aria}">

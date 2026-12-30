@@ -16,7 +16,7 @@ jobs:
   ci:
     uses: cael-apps/.github/.github/workflows/rust-desktop-ci.yml@v1
     with:
-      biome_targets: "assets/app.js assets/app.css"
+      biome_targets: "assets/app.js assets/app.css ui-test/mock.js"
       locales_dir: "locales"
       strict_locales: false
       generate_fixtures: false

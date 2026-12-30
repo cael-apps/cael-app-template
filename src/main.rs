@@ -442,6 +442,20 @@ fn main() {
                                         retheme = true;
                                     }
                                 }
+                                "match_titlebar_color" => {
+                                    if let Some(b) = value.as_bool() {
+                                        cfg.match_titlebar_color = b;
+                                        cfg_writer.schedule(move |c| c.match_titlebar_color = b);
+                                        retheme = true;
+                                    }
+                                }
+                                "mica_backdrop" => {
+                                    if let Some(b) = value.as_bool() {
+                                        cfg.mica_backdrop = b;
+                                        cfg_writer.schedule(move |c| c.mica_backdrop = b);
+                                        retheme = true;
+                                    }
+                                }
                                 "ui_font" => {
                                     if let Some(s) = value.as_str() {
                                         let clean = sanitize_font_pref(s);

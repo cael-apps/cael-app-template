@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$Tool,
@@ -20,11 +20,14 @@ $upper = "CAEL$($Tool.ToUpperInvariant())"
 $oldDesc = "Starter template repository for fast, offline-first CaelApps desktop applications built on cael-kit"
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-$textExts = @(".toml", ".rs", ".js", ".css", ".json", ".md", ".yml", ".yaml", ".desktop", ".txt", ".ps1")
+$textExts = @(".toml", ".rs", ".js", ".css", ".json", ".md", ".yml", ".yaml", ".desktop", ".txt", ".ps1", ".py")
 Get-ChildItem -Path $root -Recurse -File | Where-Object {
     $_.FullName -notmatch '\\\.git\\' -and
     $_.FullName -notmatch '\\target\\' -and
+    $_.FullName -notmatch '\\__pycache__\\' -and
+    $_.FullName -notmatch '\\scripts\\ci\\' -and
     $_.Name -ne "init-template.ps1" -and
+    $_.Name -ne "tidy_builds.py" -and
     $_.Name -ne "Cargo.lock" -and
     $textExts -contains $_.Extension.ToLowerInvariant()
 } | ForEach-Object {
@@ -54,6 +57,32 @@ if (Test-Path $cargoLock) {
     }
 }
 
+$readme = @"
+# $display
+
+$Description
+
+## Building & Testing
+
+``````powershell
+Set-Location <workspace>\$slug
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release
+``````
+
+## Privacy Policy
+This application operates strictly offline with zero telemetry, zero analytics, and zero background network calls. External update checks and repository links only run when explicitly triggered by the user.
+
+## Code Signing Policy
+Release binaries are built transparently in GitHub Actions with SLSA build-provenance attestations and SHA-256 checksums.
+
+## License
+MIT — see [``LICENSE``](LICENSE) and [``THIRD_PARTY_LICENSES.md``](THIRD_PARTY_LICENSES.md).
+"@
+[System.IO.File]::WriteAllText((Join-Path $root "README.md"), $readme + "`n", $utf8NoBom)
+
 $changelog = @"
 # Changelog
 
@@ -68,6 +97,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initial **$display** scaffold created from ``cael-apps/cael-app-template``.
 "@
 [System.IO.File]::WriteAllText((Join-Path $root "CHANGELOG.md"), $changelog + "`n", $utf8NoBom)
+
+if ((Test-Path -LiteralPath (Join-Path $root "Cargo.toml")) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+    Push-Location $root
+    try {
+        cargo fmt --all
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warning "cargo fmt --all exited with status $LASTEXITCODE."
+        }
+    } finally {
+        Pop-Location
+    }
+}
 
 if (-not $KeepScript) {
     Remove-Item -Force $PSCommandPath

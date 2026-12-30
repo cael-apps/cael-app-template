@@ -7,10 +7,16 @@
 
   const state = {
     config: { ...(boot.config || {}) },
+    effectiveTheme: boot.effective_theme || "dark",
+    i18nPayload: boot.i18n || {},
     themes: Array.isArray(boot.themes) ? boot.themes : [],
     themeWarnings: Array.isArray(boot.theme_warnings) ? boot.theme_warnings : [],
     userFonts: boot.user_fonts || { families: [], faces: [], warnings: [] },
-    systemFonts: { all: [], monospace: [] },
+    systemFonts: null,
+    loadingSystemFonts: false,
+    activeAccentPrefsApi: null,
+    activeThemeActionsApi: null,
+    activeFontPrefsApi: null,
     updateResult: null,
   };
 
@@ -22,6 +28,19 @@
     if (!I18n || typeof I18n.t !== "function") return fallback;
     const val = I18n.t(key, vars);
     return typeof val === "string" && val !== key ? val : fallback;
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function themeModeLabel(mode) {
+    if (mode === "light") return tStr("common.toolbar.theme_light", "Light");
+    if (mode === "dark") return tStr("common.toolbar.theme_dark", "Dark");
+    return tStr("common.toolbar.theme_system", "System");
   }
 
   function postIpc(payload) {
@@ -56,9 +75,9 @@
   }
 
   function applySidebar() {
-    const el = document.getElementById("sidebar");
-    if (!el) return;
-    el.classList.toggle("hidden", state.config.sidebar_open === false);
+    const elNode = document.getElementById("sidebar");
+    if (!elNode) return;
+    elNode.classList.toggle("hidden", state.config.sidebar_open === false);
   }
 
   function applyZoom() {
@@ -241,66 +260,219 @@
     });
   }
 
-  function openPrefs(initialTab) {
+  function openPrefs(activeTab, preserveFocus) {
     if (!UI) return;
-    postIpc({ action: "list_fonts" });
+    const i18nPayload = state.i18nPayload || {};
+    const categories = [
+      {
+        id: "appearance",
+        label: tStr("caeltemplate.prefs.appearance", "Appearance"),
+        render: (panel) => {
+          panel.textContent = "";
+          panel.appendChild(
+            el(
+              "h3",
+              "prefs-section-title",
+              tStr("caeltemplate.prefs.theme_contrast", "Theme & Contrast"),
+            ),
+          );
+
+          const modeRow = el("div", "prefs-row");
+          modeRow.appendChild(
+            el("div", "prefs-row-label", tStr("caeltemplate.prefs.theme_mode", "Theme Mode")),
+          );
+          const seg = el("div", "seg-group three");
+          ["system", "light", "dark"].forEach((mode) => {
+            const btn = el("button", "seg-btn", themeModeLabel(mode));
+            btn.type = "button";
+            if ((state.config.theme_mode || "system") === mode) {
+              btn.classList.add("active", "cael-active");
+            }
+            btn.addEventListener("click", () => {
+              setPref("theme_mode", mode);
+              seg.querySelectorAll(".seg-btn").forEach((b) => {
+                b.classList.toggle("active", b === btn);
+                b.classList.toggle("cael-active", b === btn);
+              });
+            });
+            seg.appendChild(btn);
+          });
+          modeRow.appendChild(seg);
+          panel.appendChild(modeRow);
+
+          const themeRow = el("div", "prefs-row");
+          const themeLabel = el(
+            "label",
+            "prefs-row-label",
+            tStr("common.prefs.theme.color_label", "Color Theme"),
+          );
+          themeLabel.htmlFor = "pref-color-theme";
+          themeRow.appendChild(themeLabel);
+          const themeSel = document.createElement("select");
+          themeSel.className = "pop-select";
+          themeSel.id = "pref-color-theme";
+          UI.orderThemes(state.themes).forEach((t) => {
+            const opt = document.createElement("option");
+            opt.value = t.id;
+            const label = UI.themeDisplayName(t);
+            opt.textContent = t.is_user
+              ? tStr("caeltemplate.prefs.theme_custom_suffix", "{name} (Custom)", { name: label })
+              : label;
+            themeSel.appendChild(opt);
+          });
+          themeSel.value = state.config.color_theme || "default";
+          themeSel.addEventListener("change", () => {
+            setPref("color_theme", themeSel.value);
+          });
+          themeRow.appendChild(themeSel);
+          panel.appendChild(themeRow);
+
+          state.activeAccentPrefsApi = UI.buildAccentPrefsSection({
+            accentLight: state.config.accent_light || "default",
+            accentDark: state.config.accent_dark || "default",
+            effectiveTheme: state.effectiveTheme,
+            onChange: (mode, value) => {
+              setPref(mode === "dark" ? "accent_dark" : "accent_light", value);
+            },
+          });
+          panel.appendChild(state.activeAccentPrefsApi.element);
+
+          const makeCheck = (id, key, label, desc) => {
+            const row = el("div", "prefs-row");
+            const lbl = el("label", "pop-check");
+            const cb = document.createElement("input");
+            cb.id = id;
+            cb.type = "checkbox";
+            cb.checked = Boolean(state.config[key]);
+            cb.addEventListener("change", () => {
+              setPref(key, cb.checked);
+            });
+            lbl.appendChild(cb);
+            lbl.appendChild(el("span", "", label));
+            row.appendChild(lbl);
+            if (desc) row.appendChild(el("div", "prefs-desc", desc));
+            return row;
+          };
+
+          panel.appendChild(
+            makeCheck(
+              "pref-boost-contrast",
+              "boost_contrast",
+              tStr("caeltemplate.prefs.boost_contrast", "Boost UI Contrast"),
+              tStr(
+                "caeltemplate.prefs.boost_contrast_desc",
+                "Stronger borders and WCAG 2.1 AA accent highlights.",
+              ),
+            ),
+          );
+          panel.appendChild(
+            makeCheck(
+              "pref-backdrop-blur",
+              "backdrop_blur",
+              tStr("caeltemplate.prefs.backdrop_blur", "Modal Backdrop Blur"),
+              tStr(
+                "caeltemplate.prefs.backdrop_blur_desc",
+                "Blur background behind dialogs (uses extra GPU/CPU).",
+              ),
+            ),
+          );
+          if (boot.is_windows) {
+            panel.appendChild(
+              makeCheck(
+                "pref-match-titlebar",
+                "match_titlebar_color",
+                tStr("caeltemplate.prefs.match_titlebar", "Match Titlebar Color"),
+                tStr(
+                  "caeltemplate.prefs.match_titlebar_desc",
+                  "Tint the Windows caption bar to match the active theme.",
+                ),
+              ),
+            );
+            panel.appendChild(
+              makeCheck(
+                "pref-mica",
+                "mica_backdrop",
+                tStr("caeltemplate.prefs.mica_backdrop", "Mica Window Backdrop"),
+                tStr(
+                  "caeltemplate.prefs.mica_backdrop_desc",
+                  "Enable Windows 11 translucent Mica backdrop.",
+                ),
+              ),
+            );
+          }
+
+          state.activeThemeActionsApi = UI.buildThemeActionsSection({
+            deferReloadStatus: true,
+            warnings: state.themeWarnings,
+            showCustomCss: true,
+            customCssLabel: tStr("caeltemplate.prefs.open_custom_css", "Open custom.css"),
+            onOpenFolder: () => postIpc({ action: "open_themes_dir" }),
+            onOpenCustomCss: () => postIpc({ action: "open_custom_css" }),
+            onExportCurrent: () => postIpc({ action: "export_theme" }),
+            onReload: () => postIpc({ action: "reload_themes" }),
+          });
+          panel.appendChild(state.activeThemeActionsApi.element);
+
+          if (!state.systemFonts && !state.loadingSystemFonts) {
+            state.loadingSystemFonts = true;
+            postIpc({ action: "list_fonts" });
+          }
+          state.activeFontPrefsApi = UI.buildFontPrefsSection({
+            uiFont: state.config.ui_font || "default",
+            monoFont: state.config.mono_font || "default",
+            systemFonts: state.systemFonts,
+            userFonts: state.userFonts,
+            loadingSystemFonts: state.loadingSystemFonts,
+            onUiFontChange: (v) => {
+              setPref("ui_font", v);
+              applyFonts();
+            },
+            onMonoFontChange: (v) => {
+              setPref("mono_font", v);
+              applyFonts();
+            },
+            onOpenFontsFolder: () => postIpc({ action: "open_fonts_folder" }),
+            onReloadFonts: () => postIpc({ action: "reload_fonts" }),
+          });
+          panel.appendChild(state.activeFontPrefsApi.element);
+        },
+      },
+      UI.buildLanguagePrefsCategory({
+        configLanguage: i18nPayload.config_language,
+        activeLocale: i18nPayload.active_locale,
+        systemLocale: i18nPayload.system_locale,
+        availableLocales: i18nPayload.available_locales,
+        localesDirDisplay: i18nPayload.locales_dir_display,
+        sharedLocalesDirDisplay: i18nPayload.shared_locales_dir_display,
+        loadWarnings: i18nPayload.load_warnings,
+        onChange: (language) => postIpc({ action: "set_language", language }),
+        onReload: () => postIpc({ action: "reload_locales" }),
+        onOpenFolder: () => postIpc({ action: "open_locales_folder" }),
+        onExportTemplate: () => postIpc({ action: "export_locale_template", mode: "english" }),
+        onExportCurrent: () => postIpc({ action: "export_locale_template", mode: "current" }),
+      }),
+    ];
+
     UI.openPrefsModal({
       title: tStr("common.prefs.title", "Preferences"),
-      initialTab: initialTab || "appearance",
-      categories: [
-        UI.buildAppearancePrefsCategory({
-          themeMode: state.config.theme_mode || "system",
-          colorTheme: state.config.color_theme || "default",
-          themes: state.themes,
-          themeWarnings: state.themeWarnings,
-          accentLight: state.config.accent_light || "default",
-          accentDark: state.config.accent_dark || "default",
-          boostContrast: Boolean(state.config.boost_contrast),
-          backdropBlur: Boolean(state.config.backdrop_blur),
-          uiFont: state.config.ui_font || "default",
-          monoFont: state.config.mono_font || "default",
-          systemFonts: state.systemFonts,
-          userFonts: state.userFonts,
-          onThemeMode: (mode) => setPref("theme_mode", mode),
-          onColorTheme: (id) => setPref("color_theme", id),
-          onAccentChange: (light, dark) => {
-            setPref("accent_light", light);
-            setPref("accent_dark", dark);
-          },
-          onBoostContrast: (v) => setPref("boost_contrast", v),
-          onBackdropBlur: (v) => setPref("backdrop_blur", v),
-          onUiFont: (v) => {
-            setPref("ui_font", v);
-            applyFonts();
-          },
-          onMonoFont: (v) => {
-            setPref("mono_font", v);
-            applyFonts();
-          },
-          onOpenThemesFolder: () => postIpc({ action: "open_themes_dir" }),
-          onOpenCustomCss: () => postIpc({ action: "open_custom_css" }),
-          onReloadThemes: () => postIpc({ action: "reload_themes" }),
-          onExportTheme: () => postIpc({ action: "export_theme" }),
-          onOpenFontsFolder: () => postIpc({ action: "open_fonts_folder" }),
-          onReloadFonts: () => postIpc({ action: "reload_fonts" }),
-        }),
-        UI.buildLanguagePrefsCategory({
-          onChange: (lang) => postIpc({ action: "set_language", language: lang }),
-          onOpenFolder: () => postIpc({ action: "open_locales_folder" }),
-          onReload: () => postIpc({ action: "reload_locales" }),
-          onExportTemplate: (mode) => postIpc({ action: "export_locale_template", mode }),
-        }),
-      ],
+      activeTab: typeof activeTab === "string" ? activeTab : "appearance",
+      preserveFocus: Boolean(preserveFocus),
+      categories,
+      onClose: () => {
+        state.activeAccentPrefsApi = null;
+        state.activeThemeActionsApi = null;
+        state.activeFontPrefsApi = null;
+      },
     });
   }
 
   function openAbout() {
     if (!UI) return;
     UI.openAboutModal({
-      appName: boot.app_name || "CaelTemplate",
+      name: boot.app_name || "CaelTemplate",
       version: boot.version || "0.1.0",
       description: boot.description || "",
-      iconSrc: "/icon-128.png",
+      iconUrl: "/icon-128.png",
       repoUrl: boot.repo_url || "https://github.com/cael-apps/caeltemplate",
       licenseUrl: boot.license_url || "https://opensource.org/license/mit",
       onOpenUrl: (url) => postIpc({ action: "open_external", url }),
@@ -311,8 +483,12 @@
 
   function openPalette() {
     if (!UI) return;
-    UI.openPaletteModal({
-      items: [
+    UI.openCommandPalette({
+      hints: [
+        { prefix: ">", label: tStr("common.palette.hint_commands", "commands") },
+        { prefix: "@", label: tStr("common.palette.hint_themes", "themes") },
+      ],
+      getItems: () => [
         {
           mode: "commands",
           badge: "Cmd",
@@ -340,7 +516,7 @@
         ...state.themes.map((th) => ({
           mode: "themes",
           badge: "@",
-          title: th.name || th.id,
+          title: UI.themeDisplayName(th),
           run: () => setPref("color_theme", th.id),
         })),
       ],
@@ -361,6 +537,7 @@
         }
         break;
       case "theme_applied": {
+        state.effectiveTheme = msg.effective_theme || state.effectiveTheme;
         const root = document.documentElement;
         root.setAttribute("data-theme", msg.effective_theme || "dark");
         root.setAttribute("data-theme-mode", msg.theme_mode || "system");
@@ -369,6 +546,11 @@
         const styleEl = document.getElementById("cael-theme-css");
         if (styleEl && typeof msg.css === "string") styleEl.textContent = msg.css;
         UI?.clearAccentPreviewCss?.();
+        state.activeAccentPrefsApi?.sync?.({
+          accentLight: state.config.accent_light || "default",
+          accentDark: state.config.accent_dark || "default",
+          effectiveTheme: state.effectiveTheme,
+        });
         renderToolbar();
         break;
       }
@@ -377,25 +559,49 @@
         state.themeWarnings = Array.isArray(msg.theme_warnings) ? msg.theme_warnings : [];
         const styleEl = document.getElementById("cael-theme-css");
         if (styleEl && typeof msg.css === "string") styleEl.textContent = msg.css;
+        state.activeThemeActionsApi?.updateWarnings?.(
+          state.themeWarnings,
+          tStr("common.prefs.theme.reloaded", "Themes reloaded."),
+        );
         break;
       }
       case "user_fonts_updated":
         state.userFonts = msg.user_fonts || state.userFonts;
         applyFonts();
+        state.activeFontPrefsApi?.updateLists?.({
+          userFonts: state.userFonts,
+        });
         break;
       case "system_fonts_listed":
         state.systemFonts = msg.fonts || state.systemFonts;
+        state.loadingSystemFonts = false;
+        state.activeFontPrefsApi?.updateLists?.({
+          systemFonts: state.systemFonts,
+          loadingSystemFonts: false,
+        });
         break;
       case "i18n_updated":
         if (I18n && msg.i18n) {
           I18n.init(msg.i18n);
+          state.i18nPayload = msg.i18n;
+          document.documentElement.lang = I18n.getLocale();
+          document.documentElement.dir = I18n.getDir();
+          I18n.applyDom(document);
           renderToolbar();
           renderStatusBar();
+          const prefsModal = document.getElementById("prefs-modal");
+          if (prefsModal && !prefsModal.classList.contains("hidden")) {
+            const activeTabBtn = prefsModal.querySelector(
+              ".prefs-nav-btn[aria-current='page'], .prefs-nav-btn.active",
+            );
+            const activeTab = activeTabBtn?.getAttribute("data-prefs-tab") || "language";
+            openPrefs(activeTab, true);
+          }
         }
         break;
       case "update_result":
         state.updateResult = msg.result || null;
-        UI?.setAboutUpdateResult?.(msg.result);
+        UI?.setUpdateResult?.(msg.result);
         break;
       case "dialog":
         if (UI && msg.spec) {
