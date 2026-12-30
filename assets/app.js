@@ -18,6 +18,9 @@
     activeThemeActionsApi: null,
     activeFontPrefsApi: null,
     updateResult: null,
+    lastThemeMode: boot.config?.theme_mode || "system",
+    ramTimer: null,
+    lastRamText: "",
   };
 
   if (I18n && boot.i18n) {
@@ -255,9 +258,36 @@
     if (!bar || !UI) return;
     UI.renderStandardStatusBar(bar, {
       showMetrics: Boolean(state.config.show_ram_metrics),
-      metricsText: metricsText || "",
+      metricsText: metricsText !== undefined ? metricsText : state.lastRamText || "",
       defaultReady: true,
     });
+  }
+
+  function formatRamMetrics(metrics) {
+    if (!metrics || typeof metrics !== "object") return "";
+    const total = Number(metrics.total_bytes) || 0;
+    const app = Number(metrics.app_bytes) || 0;
+    const wv = Number(metrics.webview_bytes) || 0;
+    const toMb = (b) => `${(b / (1024 * 1024)).toFixed(1)} MB`;
+    if (total > 0) {
+      return `RAM ${toMb(total)} (${toMb(app)} + ${toMb(wv)})`;
+    }
+    return "";
+  }
+
+  function syncRamTimer() {
+    const want = Boolean(state.config.show_ram_metrics) && !document.hidden;
+    if (want && state.ramTimer === null) {
+      postIpc({ action: "request_ram_metrics" });
+      state.ramTimer = window.setInterval(() => {
+        if (!document.hidden && state.config.show_ram_metrics) {
+          postIpc({ action: "request_ram_metrics" });
+        }
+      }, 3000);
+    } else if (!want && state.ramTimer !== null) {
+      window.clearInterval(state.ramTimer);
+      state.ramTimer = null;
+    }
   }
 
   function openPrefs(activeTab, preserveFocus) {
@@ -534,10 +564,23 @@
           applyFonts();
           renderToolbar();
           renderStatusBar();
+          syncRamTimer();
         }
+        break;
+      case "ram_metrics":
+        state.lastRamText = formatRamMetrics(msg.metrics);
+        renderStatusBar(state.lastRamText);
         break;
       case "theme_applied": {
         state.effectiveTheme = msg.effective_theme || state.effectiveTheme;
+        if (typeof msg.theme_mode === "string") state.config.theme_mode = msg.theme_mode;
+        if (typeof msg.color_theme === "string") state.config.color_theme = msg.color_theme;
+        if (typeof msg.boost_contrast === "boolean") {
+          state.config.boost_contrast = msg.boost_contrast;
+        }
+        if (typeof msg.backdrop_blur === "boolean") {
+          state.config.backdrop_blur = msg.backdrop_blur;
+        }
         const root = document.documentElement;
         root.setAttribute("data-theme", msg.effective_theme || "dark");
         root.setAttribute("data-theme-mode", msg.theme_mode || "system");
@@ -552,6 +595,10 @@
           effectiveTheme: state.effectiveTheme,
         });
         renderToolbar();
+        if (typeof msg.theme_mode === "string" && state.lastThemeMode !== msg.theme_mode) {
+          state.lastThemeMode = msg.theme_mode;
+          UI?.announce?.(themeModeLabel(msg.theme_mode));
+        }
         break;
       }
       case "themes_reloaded": {
@@ -559,6 +606,20 @@
         state.themeWarnings = Array.isArray(msg.theme_warnings) ? msg.theme_warnings : [];
         const styleEl = document.getElementById("cael-theme-css");
         if (styleEl && typeof msg.css === "string") styleEl.textContent = msg.css;
+        const themeSel = document.getElementById("pref-color-theme");
+        if (themeSel && UI) {
+          themeSel.textContent = "";
+          UI.orderThemes(state.themes).forEach((t) => {
+            const opt = document.createElement("option");
+            opt.value = t.id;
+            const label = UI.themeDisplayName(t);
+            opt.textContent = t.is_user
+              ? tStr("caeltemplate.prefs.theme_custom_suffix", "{name} (Custom)", { name: label })
+              : label;
+            themeSel.appendChild(opt);
+          });
+          themeSel.value = state.config.color_theme || "default";
+        }
         state.activeThemeActionsApi?.updateWarnings?.(
           state.themeWarnings,
           tStr("common.prefs.theme.reloaded", "Themes reloaded."),
@@ -659,10 +720,13 @@
   const findClose = document.getElementById("btn-find-close");
   if (findClose) findClose.addEventListener("click", () => toggleFindBar(false));
 
+  document.addEventListener("visibilitychange", syncRamTimer);
+
   applyZoom();
   applySidebar();
   applyFonts();
   renderToolbar();
   renderStatusBar();
+  syncRamTimer();
   postIpc({ action: "ready" });
 })();
